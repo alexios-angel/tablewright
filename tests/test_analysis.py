@@ -1,15 +1,21 @@
 #!/usr/bin/env -S uv run pytest
 """Parse tables, conflicts, and the reports about them."""
 
+import json
 from textwrap import dedent
 
 import pytest
 
-from tablewright import GrammarError
+from tablewright import GrammarError, Options
 from tablewright.analysis import build_parse_table
 from tablewright.gramparse import parse_gram
+from tablewright.pipeline import compile_grammar
 from tablewright.report import (
+    analyze,
+    debug_document,
+    explain,
     format_grammar,
+    format_health,
     format_table,
 )
 
@@ -82,6 +88,34 @@ def test_a_move_that_is_never_made_is_not_listed():
     assert [move.chars for move in table.transitions["Opt"]] == [{"x", "y"}]
 
 
+def test_analysis_of_a_healthy_grammar():
+    # The set in brackets has no name, so it cannot be an unused one.
+    health = analyze(parse_gram("St -> [[a-c]], <Opt>\nOpt -> x | epsilon\n"))
+    assert format_health(health) == dedent("""\
+        Grammar analysis:
+          size: 2 nonterminals, 3 productions, 0 named terminals, 0 actions
+          nullable nonterminals (1): Opt
+          no issues detected""")
+
+
+def test_analysis_finds_what_looks_like_a_mistake():
+    source = """
+    used = {a}
+    forgotten = {b}
+    St -> used, [act] | x, <Loop> | used, [act]
+    Loop -> y, <Loop>
+    Lost -> z
+    """
+    assert format_health(analyze(parse_gram(dedent(source)))) == dedent("""\
+        Grammar analysis:
+          size: 3 nonterminals, 5 productions, 2 named terminals, 1 actions
+          nullable nonterminals (0): none
+          WARNING: unreachable nonterminals (1): Lost
+          WARNING: unproductive nonterminals (1): Loop
+          WARNING: unused declared terminals (1): forgotten
+          WARNING: duplicate production in St: used act""")
+
+
 def test_a_grammar_is_listed_with_its_alternatives():
     grammar = parse_gram("St -> x, [act], <Opt>\nOpt -> y | epsilon\n")
     assert format_grammar(grammar) == dedent("""\
@@ -90,3 +124,46 @@ def test_a_grammar_is_listed_with_its_alternatives():
         Opt ->
               y
             | epsilon""")
+
+
+EXPLAINED = "St -> x, <Opt>\nOpt -> y | epsilon\nLost -> [act]\n"
+
+
+def test_explaining_a_nonterminal():
+    compiled = compile_grammar(parse_gram(EXPLAINED))
+    assert explain("Opt", compiled) == dedent("""\
+        Explanation of nonterminal 'Opt':
+
+          Productions:
+            Opt -> y
+            Opt -> epsilon
+
+          Lookaheads:
+            FIRST(Opt)  = { y, epsilon }
+            FOLLOW(Opt) = { <end> }
+
+          Parse-table row (lookahead -> production):
+            on <end>                    -> epsilon
+            on y                        -> y
+
+          Emitted rules:
+            static constexpr auto rule(Opt, y) -> ctll::push<ctll::anything>;
+            static constexpr auto rule(Opt, ctll::epsilon) -> ctll::epsilon;""")
+    assert explain("Nope", compiled) == "No nonterminal named 'Nope'. Available: Lost, Opt, St"
+
+    unused = explain("Lost", compiled)
+    assert "FOLLOW(Lost) = { (empty) }" in unused
+    assert unused.count("this nonterminal is never selected") == 2
+
+
+def test_the_debug_document_is_plain_data():
+    grammar, options = parse_gram(EXPLAINED), Options(grammar_name="demo", optimization=1)
+    document = debug_document(compile_grammar(grammar, options), analyze(grammar), options)
+    assert json.loads(json.dumps(document)) == document
+    assert document["options"] == {"optimization": 1, "q_grammar": True, "grammar_name": "demo"}
+    assert document["grammar"]["Opt"] == ["y", "epsilon"]
+    assert document["first"]["Opt"] == ["y", "epsilon"]
+    assert document["follow"]["Opt"] == ["<end>"]
+    assert document["parse_table"]["Opt"] == {"y": "y", "<end>": "epsilon"}
+    assert document["terminal_aliases"] == {"x": "ctll::term<'x'>", "y": "ctll::term<'y'>"}
+    assert document["analysis"]["unreachable"] == ["Lost"]
