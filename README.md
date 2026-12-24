@@ -33,21 +33,29 @@ static constexpr auto rule(State, ctll::term<'c'>) -> ctll::push<...>;
 
 External dialects are first lowered to the EDS intermediate (inspectable
 with [`--emit-eds`](#inspecting-and-debugging-a-grammar)); from there one
-pipeline parses the grammar, collects terminals/nonterminals/actions,
-verifies every reference is defined, expands string literals into atoms,
-eliminates left recursion, left-factors to a fixed point, computes
+pipeline parses the grammar, verifies that every name is defined, rewrites left
+recursion, factors out shared beginnings, optionally optimizes, computes
 FIRST/FOLLOW and the `(q)LL(1)` parse table, and renders the CTLL header.
 
 ## Setup
 
-You need Python 3.10+ and the [lark](https://github.com/lark-parser/lark) parser.
+Tablewright is a [uv](https://docs.astral.sh/uv/) project. This installs the
+`tablewright` command, and `desatomat` as another name for it:
 
 ```bash
-git clone https://github.com/alexios-angel/tablewright.git
-cd tablewright
-pip3 install -e .        # installs the `tablewright` (and `desatomat`) command
-# or, without installing: pip3 install lark && python3 -m tablewright ...
+uv tool install git+https://github.com/alexios-angel/tablewright
 ```
+
+It also runs without being installed:
+
+```bash
+uvx --from git+https://github.com/alexios-angel/tablewright tablewright --input=pcre.gram
+uv run tablewright --input=pcre.gram                            # in a clone of this repository
+uv run --project ../tablewright tablewright --input=pcre.gram   # next to one, as in a Makefile
+```
+
+Tablewright needs Python 3.12 or newer, which uv fetches if it is missing. Its only
+dependency is the [lark](https://github.com/lark-parser/lark) parser.
 
 ## Usage
 
@@ -73,11 +81,19 @@ tablewright --input=pcre.gram --output=include/ \
     --namespace=ctre --guard=CTRE__PCRE__HPP --grammar-name=pcre -O3
 ```
 
-Validate a grammar without writing anything (handy in CI or while iterating);
-it exits nonzero if the grammar is invalid:
+Validate a grammar without writing anything (handy while iterating); it exits
+nonzero if the grammar is invalid:
 
 ```bash
 tablewright --check --input=pcre.gram
+```
+
+From Python, `generate` does what the command does, on strings:
+
+```python
+from tablewright import Options, generate
+
+header = generate('St -> "ab", <St> | epsilon\n', Options(namespace="demo", grammar_name="ab"))
 ```
 
 ### EBNF, W3C EBNF, Lark and ANTLR input
@@ -174,7 +190,7 @@ else becomes character-level rules, with the same no-lexer caveats.
 
 What cannot be translated is rejected with an explanation rather than
 mistranslated: semantic predicates `{...}?`, rule
-arguments/`returns`/`locals`, `import`, and lexer modes
+arguments/`returns`/`locals`, `import`, `\p{...}` classes, and lexer modes
 (`mode`/`pushMode`/`popMode`/`more`). Embedded `{...}` code actions are
 dropped with a warning (they cannot run at compile time but do not
 change the language) — except that a block holding one bare identifier,
@@ -232,6 +248,7 @@ A : <B>, x, [act] | epsilon      ':' works the same as '->'
 | &#124;      | the vertical bar; separates alternatives                         |
 | `,`         | separates the symbols of one alternative                         |
 | `epsilon`   | (or `@`) the empty production                                    |
+| `other`     | any character that the alternatives beside it do not spell out; the whole grammar shares one such set |
 
 A `#` starts a comment to end of line. Escapes (`\n`, `\xNN`,
 `\u{H..H}`, `\c` for any literal character) work in atoms, set members,
@@ -252,11 +269,23 @@ number_tail -> digit, <number_tail> | epsilon
 
 ## Parser model
 
-By default Tablewright produces a **Q-grammar**, matching the original
-Desatomat's `--q` mode. Pass `--no-q` (or `--strict`) to require a classic
-`LL(1)` grammar instead, which rejects grammars with FIRST/FIRST or
-FIRST/FOLLOW conflicts. The `--ll` flag is accepted for compatibility but is a
-no-op (it is the default).
+By default Tablewright accepts a **Q-grammar**, like the original Desatomat's
+`--q` mode: where one alternative could take the next character and another could
+match nothing, the parser takes the character. Pass `--no-q` (or `--strict`) to
+require a classic `LL(1)` grammar, in which that is a conflict. (`--ll` is accepted
+for Desatomat compatibility and does nothing.)
+
+Left recursion and shared beginnings are not conflicts. `sum -> <sum>, \+, n | n` is
+rewritten as right recursion, also when the recursion goes through other rules,
+and `St -> a, b | a, c` gets a helper rule for what follows the `a`. Only left
+recursion behind an action or a part that can be empty is refused, since a
+parser could go round in it without ever reading a character.
+
+What remains is a conflict if two alternatives can begin with the same character,
+under whatever name: `[[a-m]]` and `[[k-z]]` share `klm`. The one exception, in a
+Q-grammar, is a character that is spelled out next to a negative set that merely
+includes it: in `"ca" | [[^ab]]`, a `c` starts the string. The error names both
+alternatives and the characters they compete for.
 
 ## Optimization
 
@@ -273,7 +302,7 @@ recognized language and the chosen parser model.
 
 Because each distinct `rule` overload adds to the set the compiler resolves per
 input character, these state-reducing passes are the most effective lever on
-compile time; on the bundled PCRE grammar, `-O3` compiles its parser noticeably
+compile time; on CTRE's PCRE grammar, `-O3` compiles its parser noticeably
 faster than `-O0`.
 
 `--range-lookaheads` is a separate, opt-in transform: a wide positive lookahead
@@ -295,9 +324,9 @@ Tablewright has a number of tools for understanding what it does with a grammar:
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `--check` `--validate` | Validate the grammar (parse, undefined symbols, `(q)LL(1)` conflicts) and report problems without writing output; exits nonzero if invalid |
 | `--syntax`          | Print a quick reference for the `.gram` dialect and exit                                                  |
-| `--analyze`         | Print a grammar health report (nullable, unreachable, unproductive, unused terminals, duplicate productions) before generating |
+| `--analyze`         | Print a health report on the grammar as written (nullable, unreachable, unproductive, unused terminals, duplicate productions) before generating |
 | `--explain NT`      | Explain a single nonterminal — its productions, FIRST/FOLLOW, parse-table row and emitted rules — and exit without writing output |
-| `--dump-stages DIR` | Write each intermediate grammar stage (original, post-recursion, factored) to text files for inspection  |
+| `--dump-stages DIR` | Write the grammar after every stage, the parse table and the output to numbered text files in DIR          |
 | `--debug-json PATH` | Write machine-readable diagnostics (FIRST, FOLLOW, parse table, terminal aliases, analysis) to a JSON file for tooling or diffing |
 | `--emit-eds PATH`   | Write the normalized EDS intermediate (the `--lang=lark`/`ebnf` conversion result) to a file, or `-` for stdout                  |
 | `--stats`           | Print a per-stage timing summary when finished                                                           |
@@ -325,11 +354,10 @@ raw parser internals.
 | `--range-lookaheads`   | Emit contiguous lookahead spans as `ctll::range<lo,hi>` instead of one wide `ctll::set`                   |
 | `--generator`          | Code generator to use (default and only built-in: `cpp_ctll_v2`)                                          |
 | `--quiet` `-q`         | Only log errors                                                                                           |
-| `--verbose`            | Verbose output: grammar dumps, FIRST/FOLLOW, parse table, optimization and aliasing details (DEBUG level) |
-| `--trace`              | Even more verbose than `--verbose`: log every FIRST/FOLLOW step, parse-table cell, merge/inline and alias |
-| `--log LEVEL` `-l`     | Explicitly set the log level (`debug`, `info`, `warn`, `error`, `critical`)                               |
+| `--verbose`            | Also log what every stage produces: the grammar after each pass, FIRST/FOLLOW and the parse table         |
+| `--trace`              | Also log every single rewrite: helper rules, factoring, merging and inlining                              |
+| `--log LEVEL` `-l`     | Explicitly set the log level (`trace`, `debug`, `info`, `warn`, `error`, `critical`)                      |
 | `--log-file PATH`      | Also write a full timestamped log to this file                                                            |
-| `--run-tests`          | Run Tablewright's built-in test suite and exit                                                            |
 | `--version` `-v`       | Print version and exit                                                                                    |
 
 Beyond parity, Tablewright adds the ISO-EBNF, W3C-EBNF, Lark and
@@ -342,25 +370,34 @@ friendly error reporting.
 
 ## Development
 
-Tablewright ships with a built-in test suite (using only the Python standard
-library). Run it with:
-
 ```bash
-python3 -m tablewright --run-tests
+uv sync                    # set up .venv with the development tools
+uv run pytest              # the tests
+uv run ruff format         # and: uv run ruff check, uv run ty check
+uv version --bump minor    # the version is only in pyproject.toml
+uv build                   # wheel and sdist, in dist/
 ```
 
-The package splits along the pipeline's own seams:
+A grammar passes through the package from top to bottom:
 
-| Module | Contents |
-| ------ | -------- |
-| `frontends.py`    | the Lark, ISO-EBNF, W3C-EBNF and ANTLR v4 readers; `convert_to_eds` |
-| `regex_engine.py` | Tablewright's Lark grammar for the regex dialect and its AST transformer |
-| `eds.py`          | the EDS stringifier: escaping, `[[...]]` ranges, the emitter, name allocation |
-| `gramparse.py`    | the native `.gram` dialect: grammar, parsing, identifier collection, verification |
-| `transforms.py`   | left-recursion elimination, left factoring, the `-O1`..`-O3` passes |
-| `analysis.py`     | FIRST/FOLLOW, the `(q)LL(1)` parse table, reachability and health analysis |
-| `codegen.py`      | rendering the parse table into the CTLL C++ header |
-| `pipeline.py`     | the library-level text-in/header-out entry points |
-| `cli.py`          | argument parsing and the end-to-end `main` |
-| `chartools.py`, `symbols.py`, `logutil.py`, `version.py` | character utilities, core data types, logging, constants |
-| `tests.py`        | the built-in suite (`--run-tests`) |
+| Module in `src/tablewright` | Contents |
+| --------------------------- | -------- |
+| `cli.py`, `pipeline.py`   | the command line, and the sequence of stages it shares with `generate` |
+| `frontends/`              | the EBNF, Lark and ANTLR readers: a `.lark` grammar and a transformer each, with common `nodes.py`, `regex.py` and `lowering.py` |
+| `gramparse.py`, `eds.lark` | the native `.gram` dialect: text to `Grammar` |
+| `transforms.py`, `optimize.py` | the passes every grammar needs, and those behind `-O1` to `-O3` |
+| `analysis.py`             | FIRST/FOLLOW, conflicts and the `(q)LL(1)` parse table |
+| `generators/`             | the parse table as CTLL C++, and the names in it |
+| `report.py`               | `--explain`, `--analyze`, `--dump-stages` and `--debug-json` |
+| `symbols.py`, `chartools.py`, `parsing.py`, `logutil.py`, `errors.py` | what they share: the data model, characters and escapes, running Lark, logging, errors |
+
+To extend it, write a function and list it; the command line offers whatever is listed:
+
+* **an input language**: source text and filename to EDS text, in `FRONTENDS`
+  (`frontends/__init__.py` has the steps);
+* **an output format**: `Grammar`, `ParseTable` and `Options` to `Output`, in `GENERATORS`
+  (`generators/__init__.py`);
+* **a pass**: `Grammar` to an equivalent `Grammar`, in `NORMALIZATION` (`pipeline.py`).
+
+The tests run generated parsers in `tests/ctll.py`, a small CTLL in Python, and compare it with
+what `clang++` and `g++` select where those are installed.
