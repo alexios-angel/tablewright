@@ -1,0 +1,109 @@
+"""The rewrites that turn a grammar as written into one a (q)LL(1) table can be built for.
+
+Each pass takes a grammar and returns one for the same language. ``pipeline.NORMALIZATION`` lists
+them in order.
+"""
+
+from collections.abc import Iterable
+from itertools import chain
+
+from .analysis import closure, compute_first
+from .errors import GrammarError
+from .logutil import logger
+from .symbols import (
+    Grammar,
+    NonTerminal,
+    Production,
+    Rules,
+    fresh_name,
+)
+
+
+def eliminate_left_recursion(grammar: Grammar) -> Grammar:
+    """Rewrite left-recursive rules, which would never consume anything, as right-recursive ones.
+
+    This is Paull's algorithm, applied only to rules that are left-recursive: in each cycle,
+    later rules are substituted into earlier ones until the recursion is immediate, and then
+    ``A -> <A>, x | y`` becomes ``A -> y, <A_tail>`` and ``A_tail -> x, <A_tail> | epsilon``.
+    The rule through which the grammar enters a cycle usually comes first, so that one ends up
+    without a detour, and the rewritten rules that nothing uses any more are dropped.
+
+    Raises:
+        GrammarError: If some left recursion cannot be rewritten that way.
+    """
+    rules = dict(grammar.rules)
+    taken = {*rules, *grammar.actions}
+    begins = {
+        name: [p[0].name for p in productions if p and isinstance(p[0], NonTerminal)]
+        for name, productions in rules.items()
+    }
+    reach = {name: closure(begins, name) for name in rules}
+    recursive = [name for name in reversed(rules) if name in reach[name]]
+    for index, name in enumerate(recursive):
+        for done in [done for done in recursive[:index] if name in reach[done]]:
+            rules[name] = _expand_beginnings(rules[name], done, rules[done])
+        _remove_immediate_left_recursion(rules, name, taken)
+
+    rewritten = {*recursive, *(rules.keys() - grammar.rules.keys())}
+    kept = {grammar.start, *(rules.keys() - rewritten)}
+    kept |= closure(grammar.with_rules(rules).references, *kept)
+    rules = {name: rule for name, rule in rules.items() if name in kept}
+    _refuse_hidden_left_recursion(rules)
+    return grammar.with_rules(rules)
+
+
+def _expand_beginnings(
+    productions: list[Production], name: str, bodies: list[Production]
+) -> list[Production]:
+    """Put each of ``bodies`` in the place of ``name`` where a production begins with it."""
+    return [
+        expanded
+        for production in productions
+        for expanded in (
+            [body + production[1:] for body in bodies]
+            if production[:1] == (NonTerminal(name),)
+            else [production]
+        )
+    ]
+
+
+def _remove_immediate_left_recursion(rules: Rules, name: str, taken: set[str]) -> None:
+    """Rewrite the productions of ``name`` that begin with ``name`` itself."""
+    itself = NonTerminal(name)
+    productions = [production for production in rules[name] if production != (itself,)]
+    steps = [production[1:] for production in productions if production[:1] == (itself,)]
+    bases = [production for production in productions if production[:1] != (itself,)]
+    if not bases:
+        raise GrammarError(
+            f"every alternative of '{name}' begins with '{name}' again, so it can never match"
+        )
+    rules[name] = bases
+    if steps:
+        tail = NonTerminal(fresh_name(f"{name}_tail", taken))
+        taken.add(tail.name)
+        rules[name] = [(*base, tail) for base in bases]
+        rules[tail.name] = [*((*step, tail) for step in steps), ()]
+        logger.debug("Rewrote the left recursion in '%s' with the helper '%s'", name, tail)
+
+
+def _refuse_hidden_left_recursion(rules: Rules) -> None:
+    """Report rules that can reach themselves past actions and symbols that match nothing."""
+    first = compute_first(rules)
+
+    def begins(production: Production) -> Iterable[str]:
+        for symbol in production:
+            if isinstance(symbol, NonTerminal):
+                yield symbol.name
+            if not first.can_be_empty(symbol):
+                return
+
+    successors = {
+        name: list(chain.from_iterable(map(begins, productions)))
+        for name, productions in rules.items()
+    }
+    if hidden := [name for name in rules if name in closure(successors, name)]:
+        raise GrammarError(
+            f"left recursion that cannot be eliminated in: {', '.join(hidden)}. An action, or a "
+            "symbol that can match nothing, comes before the recursive use. (X* and X+ are "
+            "recursive too, so X has to match something.)"
+        )

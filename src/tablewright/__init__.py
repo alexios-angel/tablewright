@@ -8,7 +8,7 @@ attribution, the input dialects and the full option reference.
 
 A grammar passes through these modules in order::
 
-    frontends -> gramparse -> analysis -> generators
+    frontends -> gramparse -> transforms -> analysis -> generators
 
 ``pipeline`` runs them. The library's entry point is :func:`generate`.
 
