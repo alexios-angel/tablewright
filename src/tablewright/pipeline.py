@@ -17,6 +17,7 @@ from .report import format_grammar, format_table
 from .symbols import Grammar
 from .transforms import (
     eliminate_left_recursion,
+    inline_character_classes,
     left_factor,
     resolve_other,
 )
@@ -35,6 +36,8 @@ NORMALIZATION = (
     Pass("Left factoring", "factored", left_factor),
     # Needs the alternatives of each position factored apart.
     Pass("Resolving 'other'", "other-resolved", resolve_other),
+    # Inlining a class can copy beginnings, so it must not feed another round of factoring.
+    Pass("Inlining character classes", "classes-inlined", inline_character_classes),
 )
 
 

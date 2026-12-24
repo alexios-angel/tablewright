@@ -10,6 +10,7 @@ from tablewright.gramparse import parse_gram
 from tablewright.symbols import CharSet
 from tablewright.transforms import (
     eliminate_left_recursion,
+    inline_character_classes,
     left_factor,
     resolve_other,
 )
@@ -76,6 +77,34 @@ REWRITES = {
         """
         St_aa -> y | z
         St -> [aa], x, <St_aa> | [bb], x
+        """,
+    ),
+    "a character class": (
+        inline_character_classes,
+        """
+        St -> <digit>, <St> | x, <dot>
+        digit -> 0 | 1
+        dot -> .
+        """,
+        "St -> 0, <St> | 1, <St> | x, .",
+    ),
+    "an optional character class with nothing but an action after it": (
+        inline_character_classes,
+        """
+        St -> <sign>, [act]
+        sign -> - | epsilon
+        """,
+        "St -> -, [act] | [act]",
+    ),
+    "a character class that has to stay": (
+        inline_character_classes,
+        """
+        St -> <sign>, x
+        sign -> \\+ | epsilon
+        """,
+        """
+        St -> <sign>, x
+        sign -> \\+ | epsilon
         """,
     ),
 }

@@ -35,6 +35,23 @@ LANGUAGES = {
     "repetition": ("St -> a*, b+, (c, d)*\n", ["b", "aabb", "bcdcd"], ["", "a", "bc", "bcdc"]),
     "nested repetition": ("St -> ((a, b)+, c)*\n", ["", "ababc", "abcabc"], ["ab", "c"]),
     "a repeated epsilon is nothing": ("St -> a, (epsilon)*, b\n", ["ab"], ["a", "aab"]),
+    # A class is inlined, or it would compete with an alternative that spells out a member of it.
+    "a class beside one of its members": (
+        "St -> <special>, x | ., x\nspecial -> . | (\n",
+        [".x", "(x"],
+        ["x", ".", "ax"],
+    ),
+    # What an optional class is followed by must survive the class being inlined.
+    "an optional class before something": (
+        "St -> <sign>, <digits>\nsign -> + | - | epsilon\ndigits -> [[0-9]]+\n",
+        ["1", "+12", "-3"],
+        ["", "+", "+-1", "1+"],
+    ),
+    "a class shared by two rules": (
+        "St -> <special>, x | <plain>, y\nspecial -> . | (\nplain -> a | b\n",
+        [".x", "(x", "ay"],
+        [".y", "ax", "x"],
+    ),
     # Left factoring: of the start rule, more than once, and next to a rule with the helper's name.
     "a shared beginning": ("St -> a, b | a, c | d\n", ["ab", "ac", "d"], ["a", "abc", "b"]),
     "shared beginnings of shared beginnings": (

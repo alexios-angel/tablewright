@@ -31,6 +31,29 @@ from .symbols import (
 )
 
 
+def unique(productions: Iterable[Production]) -> list[Production]:
+    """Drop repeated productions, keeping the first of each."""
+    return list(dict.fromkeys(productions))
+
+
+def inline(inlined: Rules, rules: Rules) -> Rules:
+    """Return ``rules`` with each use of an ``inlined`` rule replaced by each of its productions."""
+
+    def expansions(production: Production) -> Iterable[Production]:
+        choices = [
+            inlined[symbol.name]
+            if isinstance(symbol, NonTerminal) and symbol.name in inlined
+            else [(symbol,)]
+            for symbol in production
+        ]
+        return (tuple(chain.from_iterable(choice)) for choice in product(*choices))
+
+    return {
+        name: unique(chain.from_iterable(map(expansions, productions)))
+        for name, productions in rules.items()
+    }
+
+
 def eliminate_left_recursion(grammar: Grammar) -> Grammar:
     """Rewrite left-recursive rules, which would never consume anything, as right-recursive ones.
 
@@ -183,3 +206,29 @@ def _beside_other(productions: list[Production], first: First) -> Iterable[AnyTe
     for place, body in product(places, bodies):
         lookaheads, _ = first.of(body[place:])
         yield from filter(is_terminal, lookaheads.keys() - {other})
+
+
+def inline_character_classes(grammar: Grammar) -> Grammar:
+    """Inline the rules that only choose between single terminals.
+
+    Next to ``special -> dot | open``, the alternatives ``<special>, x | dot, x`` look like a
+    conflict. Once both spell out the same terminal, one of them is a plain duplicate.
+    """
+    classes = {
+        name: productions
+        for name, productions in grammar.rules.items()
+        if name != grammar.start
+        and all(not p or (len(p) == 1 and is_terminal(p[0])) for p in productions)
+    }
+    for use in grammar.uses:
+        members = classes.get(use.name, [])
+        # Inlining several members copies what comes before them, and factoring has just merged
+        # such copies.
+        copies_start = use.before and len(members) > 1
+        # If what follows an optional class can begin with one of its members, only the class's
+        # own state can tell them apart.
+        precedes_input = () in members and any(not isinstance(s, Action) for s in use.after)
+        if copies_start or precedes_input:
+            del classes[use.name]
+    others = {name: rule for name, rule in grammar.rules.items() if name not in classes}
+    return grammar.with_rules(inline(classes, others))
