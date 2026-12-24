@@ -17,6 +17,7 @@ from .report import format_grammar, format_table
 from .symbols import Grammar
 from .transforms import (
     eliminate_left_recursion,
+    left_factor,
 )
 
 
@@ -28,7 +29,10 @@ class Pass(NamedTuple):
     run: Callable[[Grammar], Grammar]
 
 
-NORMALIZATION = (Pass("Eliminating left recursion", "no-left-recursion", eliminate_left_recursion),)
+NORMALIZATION = (
+    Pass("Eliminating left recursion", "no-left-recursion", eliminate_left_recursion),
+    Pass("Left factoring", "factored", left_factor),
+)
 
 
 @dataclass(frozen=True, slots=True)

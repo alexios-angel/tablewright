@@ -9,13 +9,16 @@ from itertools import chain
 
 from .analysis import closure, compute_first
 from .errors import GrammarError
-from .logutil import logger
+from .logutil import logger, trace
 from .symbols import (
     Grammar,
     NonTerminal,
     Production,
     Rules,
+    describe,
     fresh_name,
+    name_fragment,
+    split_head,
 )
 
 
@@ -107,3 +110,35 @@ def _refuse_hidden_left_recursion(rules: Rules) -> None:
             "symbol that can match nothing, comes before the recursive use. (X* and X+ are "
             "recursive too, so X has to match something.)"
         )
+
+
+def left_factor(grammar: Grammar) -> Grammar:
+    """Move what follows a shared beginning into a helper rule.
+
+    ``A -> x, y | x, z`` becomes ``A -> x, <A_x>`` and ``A_x -> y | z``: one lookahead cannot
+    choose between two alternatives that begin with the same symbol.
+    """
+    taken = {*grammar.rules, *grammar.actions}
+    factored: Rules = {}
+
+    def factor(name: str, productions: Iterable[Production]) -> None:
+        endings: dict[Production, dict[Production, None]] = {}
+        for production in productions:
+            head, rest = split_head(production)
+            endings.setdefault(head, {})[rest] = None
+
+        result: list[Production] = []
+        for head, rests in endings.items():
+            if len(rests) == 1:
+                result.append(head + next(iter(rests)))
+                continue
+            helper = fresh_name(f"{name}_{name_fragment(head[0])}", taken)
+            taken.add(helper)
+            trace("factor: %s -> '%s' <%s>", name, describe(head), helper)
+            result.append((*head, NonTerminal(helper)))
+            factor(helper, sorted(rests, key=bool))  # the empty ending first
+        factored[name] = result
+
+    for name, productions in grammar.rules.items():
+        factor(name, productions)
+    return grammar.with_rules(factored)

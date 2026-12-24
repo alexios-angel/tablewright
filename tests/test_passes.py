@@ -9,6 +9,7 @@ from tablewright import GrammarError
 from tablewright.gramparse import parse_gram
 from tablewright.transforms import (
     eliminate_left_recursion,
+    left_factor,
 )
 
 REWRITES = {
@@ -59,6 +60,22 @@ REWRITES = {
         """,
     ),
     "right recursion": (eliminate_left_recursion, "St -> a, <St> | b", "St -> a, <St> | b"),
+    "a shared beginning": (
+        left_factor,
+        "St -> a, b | c | a, d | a",
+        """
+        St_a -> epsilon | b | d
+        St -> a, <St_a> | c
+        """,
+    ),
+    "a shared beginning after actions": (
+        left_factor,
+        "St -> [aa], x, y | [aa], x, z | [bb], x",
+        """
+        St_aa -> y | z
+        St -> [aa], x, <St_aa> | [bb], x
+        """,
+    ),
 }
 
 

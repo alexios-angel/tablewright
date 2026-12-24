@@ -35,6 +35,24 @@ LANGUAGES = {
     "repetition": ("St -> a*, b+, (c, d)*\n", ["b", "aabb", "bcdcd"], ["", "a", "bc", "bcdc"]),
     "nested repetition": ("St -> ((a, b)+, c)*\n", ["", "ababc", "abcabc"], ["ab", "c"]),
     "a repeated epsilon is nothing": ("St -> a, (epsilon)*, b\n", ["ab"], ["a", "aab"]),
+    # Left factoring: of the start rule, more than once, and next to a rule with the helper's name.
+    "a shared beginning": ("St -> a, b | a, c | d\n", ["ab", "ac", "d"], ["a", "abc", "b"]),
+    "shared beginnings of shared beginnings": (
+        "St -> a, b, c | a, b, d | a, b | a, e\n",
+        ["abc", "abd", "ab", "ae"],
+        ["a", "abe", "aec"],
+    ),
+    "a rule with the name of a factoring helper": (
+        "St -> a, b | a, c | x, <St_a>\nSt_a -> z\n",
+        ["ab", "ac", "xz"],
+        ["az", "xb"],
+    ),
+    "a shared punctuation character": ("St -> (, a | (, b\n", ["(a", "(b"], ["(", "a"]),
+    "two shared beginnings after one action": (
+        "St -> [aa], x, a | [aa], x, b | [aa], y, c | [aa], y, d\n",
+        ["xa", "xb", "yc", "yd"],
+        ["x", "xc", "ya"],
+    ),
     # Left recursion.
     "left recursion": (
         "expr -> <expr>, +, <term> | <expr>, -, <term> | <term>\nterm -> n | (, <expr>, )\n",
@@ -101,6 +119,12 @@ def test_language(source, accepted, rejected):
 ACTIONS = {
     "between symbols": ("St -> [aa], x, [bb], y, [cc]\n", "xy", ["aa@0", "bb@1", "cc@2"]),
     "in a repetition": ("St -> (x, [tick])*, [done]\n", "xx", ["tick@1", "tick@2", "done@2"]),
+    # A leading action that alternatives share is part of the beginning to factor out.
+    "before a shared beginning": (
+        "St -> [aa], x, y, [bb] | [aa], x, z, [cc]\n",
+        "xz",
+        ["aa@0", "cc@2"],
+    ),
     "with left recursion": (
         "sum -> <sum>, +, <number>, [add] | <number>\nnumber -> [[0-9]], [push]\n",
         "1+2+3",
