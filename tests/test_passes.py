@@ -1,12 +1,15 @@
 #!/usr/bin/env -S uv run pytest
 """The rewrites between parsing and analysis: a grammar in, a grammar out."""
 
+from dataclasses import replace
 from textwrap import dedent
 
 import pytest
 
-from tablewright import GrammarError
+from tablewright import GrammarError, Options
 from tablewright.gramparse import parse_gram
+from tablewright.optimize import merge_identical_rules, optimize
+from tablewright.pipeline import compile_grammar
 from tablewright.symbols import CharSet
 from tablewright.transforms import (
     eliminate_left_recursion,
@@ -107,6 +110,114 @@ REWRITES = {
         sign -> \\+ | epsilon
         """,
     ),
+    "identical rules": (
+        merge_identical_rules,
+        """
+        St -> <Aa>, <Bb>, <Cc>
+        Aa -> x, <Aa> | y
+        Bb -> x, <Bb> | y
+        Cc -> y, <Dd>
+        Dd -> <Aa>, <Bb>, <Cc>
+        """,
+        """
+        St -> <Aa>, <Aa>, <Cc>
+        Aa -> x, <Aa> | y
+        Cc -> y, <St>
+        """,
+    ),
+    "a rule used once": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, <Bb>, <Bb>
+        Aa -> [[^y]] | y, y
+        Bb -> z, z
+        """,
+        """
+        St -> [[^y]], <Bb>, <Bb> | y, y, <Bb>, <Bb>
+        Bb -> z, z
+        """,
+    ),
+    "an optional rule used once": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, b
+        Aa -> [[^b]] | epsilon
+        """,
+        "St -> [[^b]], b | b",
+    ),
+    "an optional rule used once, before a negative set": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, [[^b]]
+        Aa -> a | epsilon
+        """,
+        "St -> a, [[^b]] | [[^b]]",
+    ),
+    "a rule used once, where inlining it would undo the factoring": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> x, <Aa>
+        Aa -> y | z
+        """,
+        """
+        St -> x, <Aa>
+        Aa -> y | z
+        """,
+    ),
+    "a rule used once, where what follows it would take its characters": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, a
+        Aa -> [[^b]] | epsilon
+        """,
+        """
+        St -> <Aa>, a
+        Aa -> [[^b]] | epsilon
+        """,
+    ),
+    "an optional rule used once, whose own characters may also follow it": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, a
+        Aa -> [act], <Bb>
+        Bb -> a | epsilon
+        """,
+        """
+        St -> [act], <Bb>, a
+        Bb -> a | epsilon
+        """,
+    ),
+    "the same with negative sets": (
+        lambda grammar: optimize(grammar, 2),
+        """
+        St -> <Aa>, [[^a]]
+        Aa -> [act], <Bb>
+        Bb -> [[^b]] | epsilon
+        """,
+        """
+        St -> [act], <Bb>, [[^a]]
+        Bb -> [[^b]] | epsilon
+        """,
+    ),
+    "a rule that nothing uses": (
+        lambda grammar: optimize(grammar, 3),
+        """
+        St -> x
+        Lost -> y
+        """,
+        """
+        St -> x
+        Lost -> y
+        """,
+    ),
+    "a rule with one production": (
+        lambda grammar: optimize(grammar, 3),
+        """
+        St -> <Bb>, <Bb>
+        Bb -> z, z
+        """,
+        "St -> z, z, z, z",
+    ),
 }
 
 
@@ -145,3 +256,28 @@ def test_other_cannot_be_worked_out_next_to_a_negative_set():
 def test_other_is_only_defined_where_it_is_used():
     grammar = parse_gram("St -> a\n")
     assert resolve_other(grammar) is grammar
+
+
+def test_merging_keeps_the_start_rule():
+    grammar = replace(parse_gram("Aa -> x, <Aa> | y\nSt -> x, <St> | y\n"), start="St")
+    assert list(merge_identical_rules(grammar).rules) == ["St"]
+
+
+def test_each_level_makes_the_parser_smaller():
+    source = """
+    St -> <Once>, <Twice>, <Twice>, <Alike>, <Same>
+    Once -> a, b | b
+    Twice -> c, d
+    Alike -> x, <Alike> | y
+    Same -> x, <Same> | y
+    """
+    rules = [
+        list(compile_grammar(parse_gram(source), Options(optimization=level)).grammar.rules)
+        for level in range(4)
+    ]
+    assert rules == [
+        ["St", "Once", "Twice", "Alike", "Same"],
+        ["St", "Once", "Twice", "Alike"],
+        ["St", "Twice", "Alike"],
+        ["St", "Alike"],
+    ]

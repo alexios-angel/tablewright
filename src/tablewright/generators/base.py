@@ -10,6 +10,7 @@ class Options:
     namespace: str = "g"
     guard: str = "G_H"
     grammar_name: str = "g"
+    optimization: int = 0
     q_grammar: bool = True
     range_lookaheads: bool = False
     generator: str = "cpp_ctll_v2"

@@ -13,6 +13,7 @@ from .frontends import convert_to_eds
 from .generators import GENERATORS, Options, Output
 from .gramparse import parse_gram
 from .logutil import StageLog, logger
+from .optimize import optimize
 from .report import format_grammar, format_table
 from .symbols import Grammar
 from .transforms import (
@@ -66,6 +67,11 @@ def compile_grammar(
             grammar = run(grammar)
             logger.info("%s", grammar)
         log.record(f"{result}.gram.txt", format_grammar(grammar))
+    if options.optimization:
+        with log.stage(f"Optimizing (-O{options.optimization})"):
+            grammar = optimize(grammar, options.optimization)
+            logger.info("%s", grammar)
+        log.record("optimized.gram.txt", format_grammar(grammar))
     with log.stage("Building the parse table"):
         table = build_parse_table(grammar, q_grammar=options.q_grammar)
         logger.info("%d transitions", sum(map(len, table.transitions.values())))

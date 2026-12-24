@@ -1,10 +1,21 @@
 #!/usr/bin/env -S uv run pytest
-"""What the generated parsers accept, and which actions they run on the way."""
+"""What the generated parsers accept, and which actions they run on the way.
+
+Every grammar here goes through every optimization level: none may change the language.
+"""
 
 import pytest
 
-from tablewright import generate
+from tablewright import Options, generate
 from tests.ctll import Machine
+
+LEVELS = [
+    Options(optimization=0),
+    Options(optimization=1),
+    Options(optimization=2),
+    Options(optimization=3),
+    Options(optimization=3, range_lookaheads=True),
+]
 
 NESTED = "St -> (, <St>, ) | [, <St>, ] | epsilon\n"
 JSON = r"""
@@ -138,9 +149,10 @@ LANGUAGES = {
 }
 
 
+@pytest.mark.parametrize("options", LEVELS, ids=["O0", "O1", "O2", "O3", "O3-ranges"])
 @pytest.mark.parametrize(("source", "accepted", "rejected"), LANGUAGES.values(), ids=LANGUAGES)
-def test_language(source, accepted, rejected):
-    machine = Machine(generate(source))
+def test_language(source, accepted, rejected, options):
+    machine = Machine(generate(source, options))
     assert [text for text in accepted if machine.run(text) is None] == []
     assert [text for text in rejected if machine.run(text) is not None] == []
 
@@ -171,8 +183,9 @@ ACTIONS = {
 }  # fmt: skip
 
 
+@pytest.mark.parametrize("options", LEVELS, ids=["O0", "O1", "O2", "O3", "O3-ranges"])
 @pytest.mark.parametrize(("source", "text", "expected"), ACTIONS.values(), ids=ACTIONS)
-def test_actions_run_in_place(source, text, expected):
-    trace = Machine(generate(source)).run(text)
+def test_actions_run_in_place(source, text, expected, options):
+    trace = Machine(generate(source, options)).run(text)
     assert trace is not None
     assert [f"{action}@{position}" for action, position in trace] == expected
