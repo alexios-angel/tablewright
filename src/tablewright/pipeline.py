@@ -18,6 +18,7 @@ from .symbols import Grammar
 from .transforms import (
     eliminate_left_recursion,
     left_factor,
+    resolve_other,
 )
 
 
@@ -32,6 +33,8 @@ class Pass(NamedTuple):
 NORMALIZATION = (
     Pass("Eliminating left recursion", "no-left-recursion", eliminate_left_recursion),
     Pass("Left factoring", "factored", left_factor),
+    # Needs the alternatives of each position factored apart.
+    Pass("Resolving 'other'", "other-resolved", resolve_other),
 )
 
 

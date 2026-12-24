@@ -106,6 +106,18 @@ LANGUAGES = {
         ["xyx"],
         ["", "x", "xy"],
     ),
+    # 'other' is what the alternatives next to it do not spell out.
+    "other": (
+        'St -> \\", <Text>, .\nText -> \\" | \\\\, <Escape>, <Text> | other, <Text>\n'
+        'Escape -> n | \\"\n',
+        ['"".', '"ab".', '"\\n".', '"a\\"b".'],
+        ['"', '"a.', "ab", '"\\x".'],
+    ),
+    "other, defined by the author": (
+        "other = {x}\nSt -> other, y | [[^x]], z\n",
+        ["xy", "az"],
+        ["xz", "ay", "y"],
+    ),
 }
 
 

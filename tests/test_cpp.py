@@ -43,6 +43,7 @@ def test_character_literals(char, literal):
         ("uchar = sigma - {x}\nSt -> uchar", ["terminal_uchar"]),
         (r"St -> \(, <open>" + "\nopen -> x, y", ["open_", "y", "x"]),
         ('St -> [[^"]]', ["not_doublequote"]),
+        ("St -> x, <Aa>\nAa -> a | other", ["_others", "x", "a"]),
         ("ab = {a, b}\nbits = {0, 1}\nSt -> [[01ab_]]", ["bits__underscore__ab"]),
         ("not_ab = sigma - {a, b}\ndash = {-}\nSt -> [[ab\\-]]", ["minus__a__b"]),
         ("St -> [[!#%&'*+,./:;<=>?@^`~]]", ["set_1"]),

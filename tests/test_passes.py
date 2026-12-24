@@ -7,9 +7,11 @@ import pytest
 
 from tablewright import GrammarError
 from tablewright.gramparse import parse_gram
+from tablewright.symbols import CharSet
 from tablewright.transforms import (
     eliminate_left_recursion,
     left_factor,
+    resolve_other,
 )
 
 REWRITES = {
@@ -99,3 +101,18 @@ def test_rewrite(rewrite, before, after):
 def test_left_recursion_that_cannot_be_rewritten_is_refused(source, message):
     with pytest.raises(GrammarError, match=message):
         eliminate_left_recursion(parse_gram(source))
+
+
+def test_other_is_what_the_neighbouring_alternatives_leave():
+    grammar = parse_gram("St -> a | [act], other | <Bb>, c\nBb -> [[bd]] | epsilon\n")
+    assert resolve_other(grammar).terminals == {"other": CharSet(frozenset("abcd"), negated=True)}
+
+
+def test_other_cannot_be_worked_out_next_to_a_negative_set():
+    with pytest.raises(GrammarError, match="'St' has a negative set next to 'other'"):
+        resolve_other(parse_gram("St -> [[^a]], x | other, y\n"))
+
+
+def test_other_is_only_defined_where_it_is_used():
+    grammar = parse_gram("St -> a\n")
+    assert resolve_other(grammar) is grammar

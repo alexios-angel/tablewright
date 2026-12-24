@@ -5,18 +5,27 @@ them in order.
 """
 
 from collections.abc import Iterable
-from itertools import chain
+from dataclasses import replace
+from functools import reduce
+from itertools import chain, product
+from operator import or_
 
-from .analysis import closure, compute_first
+from .analysis import First, closure, compute_first
 from .errors import GrammarError
 from .logutil import logger, trace
 from .symbols import (
+    OTHER,
+    Action,
+    AnyTerminal,
+    CharSet,
     Grammar,
     NonTerminal,
     Production,
     Rules,
+    Terminal,
     describe,
     fresh_name,
+    is_terminal,
     name_fragment,
     split_head,
 )
@@ -142,3 +151,35 @@ def left_factor(grammar: Grammar) -> Grammar:
     for name, productions in grammar.rules.items():
         factor(name, productions)
     return grammar.with_rules(factored)
+
+
+def resolve_other(grammar: Grammar) -> Grammar:
+    """Define ``other``: any character that no alternative spells out where ``other`` stands.
+
+    The whole grammar shares one set, so a character excluded in one place is excluded in all.
+    """
+    if OTHER in grammar.terminals or Terminal(OTHER) not in grammar.symbols:
+        return grammar
+
+    first = compute_first(grammar.rules)
+    excluded = CharSet(frozenset())
+    for name, productions in grammar.rules.items():
+        excluded = reduce(or_, map(grammar.charset, _beside_other(productions, first)), excluded)
+        if excluded.negated:
+            raise GrammarError(
+                f"'{name}' has a negative set next to 'other', so what is left for 'other' "
+                "cannot be worked out"
+            )
+    logger.debug("'other' is any character except %s", sorted(excluded.chars))
+    return replace(grammar, terminals={OTHER: ~excluded, **grammar.terminals})
+
+
+def _beside_other(productions: list[Production], first: First) -> Iterable[AnyTerminal]:
+    """Return the terminals that alternatives can have in a place where one has ``other``."""
+    other = Terminal(OTHER)
+    # An action consumes nothing, so it does not take up a place.
+    bodies = [tuple(s for s in p if not isinstance(s, Action)) for p in productions]
+    places = {place for body in bodies for place, symbol in enumerate(body) if symbol == other}
+    for place, body in product(places, bodies):
+        lookaheads, _ = first.of(body[place:])
+        yield from filter(is_terminal, lookaheads.keys() - {other})
