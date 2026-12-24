@@ -18,6 +18,7 @@ A grammar passes through these modules in order::
 
 from .errors import GrammarError, RegexSyntaxError
 from .frontends import (
+    antlr_to_eds,
     convert_to_eds,
     ebnf_to_eds,
     lark_to_eds,
@@ -31,6 +32,7 @@ __all__ = [
     "GrammarError",
     "Options",
     "RegexSyntaxError",
+    "antlr_to_eds",
     "convert_to_eds",
     "ebnf_to_eds",
     "generate",

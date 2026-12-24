@@ -10,6 +10,20 @@ from tablewright import GrammarError, RegexSyntaxError, convert_to_eds, generate
 from tablewright.frontends import FRONTENDS
 from tests.ctll import Machine
 
+TOY_ANTLR = r"""
+    grammar Toy;
+    options { language = Cpp; }
+    @header { #include <x> }
+    pair  : key=STRING ':' value EOF ;
+    value : STRING | NUMBER # Number | flag {mark_value} ;
+    flag  : 'true' | 'false' ;
+    STRING : '"' (~["\\] | '\\' .)* '"' ;
+    NUMBER : DIGIT+? ('.' [0-9]+)? ;
+    fragment DIGIT : '0'..'9' ;
+    LETTER : ~'x' ;
+    WS : [ \t\r\n]+ -> skip ;  // dropped, with a warning
+"""
+
 TRANSLATIONS = {
     "ebnf: operators": (
         "ebnf",
@@ -121,6 +135,23 @@ TRANSLATIONS = {
         tw_group_7 -> e, e
         """,
     ),
+    "antlr": (
+        "antlr",
+        TOY_ANTLR,
+        r"""
+        DIGIT = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+        LETTER = sigma - {x}
+        pair -> <STRING>, :, <value>
+        value -> <STRING> | <NUMBER> | <flag>, [mark_value]
+        flag -> "true" | "false"
+        STRING -> \", <tw_group_1>*, \"
+        NUMBER -> DIGIT+, <tw_optional_3>
+        WS -> [[\t\n\r\x20]]+
+        tw_group_2 -> [[^\n]] | \n
+        tw_group_1 -> [[^"\\]] | \\, <tw_group_2>
+        tw_optional_3 -> ., [[0-9]]+ | epsilon
+        """,
+    ),
 }
 
 
@@ -136,6 +167,7 @@ def test_translation(language, source, eds):
         ("ebnf", 'St = "x", ?act?, Aa, "yz";\nAa = ("a" | "b"), Aa | epsilon;'),
         ("w3c", "St ::= 'x' ?act? Aa 'yz'\nAa ::= [ab] Aa | epsilon"),
         ("lark", 'start: "x" @act aa "yz"\naa: /[ab]/ aa |\n'),
+        ("antlr", "grammar G;\nst : 'x' {act} aa 'yz' ;\naa : [ab] aa | ;"),
     ],
 )
 def test_every_language_describes_the_same_parser(language, source):
@@ -168,6 +200,15 @@ def test_every_language_describes_the_same_parser(language, source):
         ("lark", 'start: "ab".."c"\n', "single-character endpoints"),
         ("lark", 'start: "a".."bc"\n', "single-character endpoints"),
         ("lark", 'TOKEN: "a"\n', "no parser rules"),
+        ("antlr", "grammar X;\nr : {code}? 'a' ;", "predicates"),
+        ("antlr", "grammar X;\nmode ISLAND;\nr : 'a' ;", "modes"),
+        ("antlr", "grammar X;\nimport Other;\nr : 'a' ;", "import"),
+        ("antlr", "grammar X;\nr[int x] : 'a' ;", "arguments"),
+        ("antlr", "grammar X;\nR : 'a' -> mode(OTHER) ;\nr : R ;", "mode"),
+        ("antlr", "grammar X;\ntokens { EXT }\nr : EXT ;", "declaring a token is not enough"),
+        ("antlr", "grammar X;\nr : ~foo ;\nfoo : 'a' 'b' ;", "character sets"),
+        ("antlr", r"grammar X; r : [\p{Lu}] ;", "unsupported"),
+        ("antlr", "grammar X;\nr : [] ;", "empty character set"),
     ],
 )
 def test_what_cannot_be_translated_is_explained(language, source, message):
@@ -188,6 +229,8 @@ def test_a_bad_regex_in_a_terminal_is_reported_as_such():
             '%import common.WS\n%ignore WS\nstart: "a"\n',
             "%ignore is parsed but not applied",
         ),
+        ("antlr", "grammar X;\nr : 'a' ;\nWS : ' ' -> skip ;", "-> skip is parsed but not applied"),
+        ("antlr", "grammar X;\nr : 'a' {doIt();} 'b' ;", "was dropped: {doIt();}"),
     ],
 )
 def test_what_is_dropped_is_mentioned(language, source, warning, caplog):

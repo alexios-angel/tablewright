@@ -1,0 +1,80 @@
+// The subset of ANTLR v4 that Tablewright can translate, derived from the official
+// ANTLRv4Parser.g4 and ANTLRv4Lexer.g4.
+//
+// What it cannot translate is parsed anyway where possible, so that the transformer can explain
+// the problem: rule arguments, semantic predicates, lexer modes and imports.
+
+start: _prequel* _declaration+
+
+_prequel: grammar_declaration
+        | OPTIONS_SPEC
+        | AT_ACTION
+        | import_
+        | tokens
+        | channels
+
+grammar_declaration: GRAMMAR_KIND? "grammar" _name ";"
+import_: "import" _name ("," _name)* ";"
+tokens: "tokens" "{" _name ("," _name)* ","? "}"
+channels: "channels" "{" _name ("," _name)* ","? "}"
+
+_declaration: parser_rule | lexer_rule | mode
+mode: "mode" _name ";"
+
+parser_rule: PNAME _meta* ":" alternatives ";"
+_meta: rule_arguments | OPTIONS_SPEC | AT_ACTION
+rule_arguments: ("returns" | "locals")? ARG_ACTION
+lexer_rule: FRAGMENT_KW? TNAME ":" alternatives ";"
+
+?alternatives: sequence
+             | sequence ("|" sequence)+ -> alternatives
+sequence: _element* _commands? _hash_label?
+_hash_label: "#" label
+label: _name
+_commands: "->" command ("," command)*
+command: PNAME ("(" _name ")")?
+
+_element: labeled
+        | quantified
+        | embedded_action
+        | element_options
+embedded_action: ACTION_BLOCK SUFFIX?
+element_options: ELEM_OPTS
+labeled: _name LABEL_OP quantified
+quantified: _primary SUFFIX?
+
+_primary: name
+        | char_range
+        | string
+        | char_class
+        | dot
+        | complement
+        | group
+name: _name
+char_range: LITERAL ".." LITERAL
+string: LITERAL
+char_class: CHAR_SET
+dot: "."
+complement: "~" _primary
+group: "(" alternatives ")"
+
+_name: PNAME | TNAME
+
+GRAMMAR_KIND: "lexer" | "parser"
+FRAGMENT_KW: "fragment"
+LABEL_OP: "+=" | "="
+PNAME: /[a-z][a-zA-Z_0-9]*/
+TNAME: /[A-Z][a-zA-Z_0-9]*/
+LITERAL: /'(?:\\.|[^'\\])+'/
+CHAR_SET: /\[(?:\\.|[^\]\\])*\]/
+ARG_ACTION: /\[[^\]]*\]/
+ACTION_BLOCK: /\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/
+AT_ACTION: /@[a-zA-Z_][a-zA-Z_0-9]*(::[a-zA-Z_][a-zA-Z_0-9]*)?\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/
+OPTIONS_SPEC: /options\s*\{[^{}]*\}/
+ELEM_OPTS: /<[^<>]*>/
+SUFFIX: /[?*+]\??/
+
+COMMENT: /\/\/[^\n]*/ | /\/\*(.|\n)*?\*\//
+%import common.WS
+%ignore COMMENT
+%ignore WS
