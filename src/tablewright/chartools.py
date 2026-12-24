@@ -1,8 +1,9 @@
-"""Characters: escapes and spans."""
+"""Characters: escapes, spans and contiguous runs."""
 
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import groupby
 
 from .errors import GrammarError
 
@@ -84,3 +85,24 @@ def char_class(items: Sequence[DecodedChar], where: str) -> frozenset[str]:
             chars.add(low)
             index += 1
     return frozenset(chars)
+
+
+def decompose_into_runs(
+    chars: Iterable[str], min_length: int = 3
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """Split a set into runs of consecutive characters and the characters left over.
+
+    Returns the runs as inclusive ``(low, high)`` pairs. A run shorter than ``min_length`` counts
+    as left over.
+    """
+    runs: list[tuple[str, str]] = []
+    rest: list[str] = []
+    # Within a run, a character's code point and its position rise together.
+    numbered = enumerate(sorted(set(chars)))
+    for _, group in groupby(numbered, key=lambda pair: ord(pair[1]) - pair[0]):
+        run = [char for _, char in group]
+        if len(run) >= min_length:
+            runs.append((run[0], run[-1]))
+        else:
+            rest += run
+    return runs, rest
