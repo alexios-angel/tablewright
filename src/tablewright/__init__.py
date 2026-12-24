@@ -6,12 +6,26 @@ the heart of Hana Dusikova's Compile-Time Regular Expressions library. It is an 
 open-source re-implementation of Hana's closed-source Desatomat tool; see the README for
 attribution, the input dialects and the full option reference.
 
+A grammar passes through these modules in order::
+
+    frontends -> gramparse -> analysis -> generators
+
+``pipeline`` runs them. The library's entry point is :func:`generate`.
+
 :author: Alexios Angel <47127132+alexios-angel@users.noreply.github.com>
 :license: MIT
 """
 
 from .errors import GrammarError
+from .frontends import (
+    convert_to_eds,
+)
+from .generators import Options
+from .pipeline import generate
 
 __all__ = [
     "GrammarError",
+    "Options",
+    "convert_to_eds",
+    "generate",
 ]

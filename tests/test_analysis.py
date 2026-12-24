@@ -9,6 +9,7 @@ from tablewright import GrammarError
 from tablewright.analysis import build_parse_table
 from tablewright.gramparse import parse_gram
 from tablewright.report import (
+    format_grammar,
     format_table,
 )
 
@@ -79,3 +80,13 @@ def test_only_a_q_grammar_ranks_its_productions(source, shared):
 def test_a_move_that_is_never_made_is_not_listed():
     table = build_parse_table(parse_gram("St -> <Opt>, x\nOpt -> [[xy]] | epsilon\n"))
     assert [move.chars for move in table.transitions["Opt"]] == [{"x", "y"}]
+
+
+def test_a_grammar_is_listed_with_its_alternatives():
+    grammar = parse_gram("St -> x, [act], <Opt>\nOpt -> y | epsilon\n")
+    assert format_grammar(grammar) == dedent("""\
+        St ->
+              x [act] <Opt>
+        Opt ->
+              y
+            | epsilon""")

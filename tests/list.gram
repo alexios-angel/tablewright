@@ -1,0 +1,5 @@
+# Lists of binary digits and other characters, such as (01x(1)). test_cpp and test_cli compare what
+# is generated for this grammar with list.hpp.
+digit = {0, 1}
+List -> \(, <Items>, \), [close_list]
+Items -> digit, <Items> | [[^01()]], [text], <Items> | <List>, <Items> | epsilon

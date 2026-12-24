@@ -1,9 +1,28 @@
-"""Parse tables, spelled out for people and for other tools."""
+"""Grammars and parse tables, spelled out for people and for other tools."""
 
 from collections.abc import Iterable
 
 from .analysis import Lookaheads, ParseTable
-from .symbols import describe
+from .symbols import Action, Grammar, NonTerminal, Symbol, describe
+
+
+def format_grammar(grammar: Grammar) -> str:
+    """List every rule with its alternatives."""
+
+    def spell(symbol: Symbol) -> str:
+        match symbol:
+            case NonTerminal(name):
+                return f"<{name}>"
+            case Action(name):
+                return f"[{name}]"
+            case _:
+                return str(symbol)
+
+    return "\n".join(
+        f"{name} ->\n      "
+        + "\n    | ".join(" ".join(map(spell, body)) or "epsilon" for body in productions)
+        for name, productions in grammar.rules.items()
+    )
 
 
 def format_table(table: ParseTable) -> str:
