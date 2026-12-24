@@ -1,0 +1,64 @@
+Tablewright .gram syntax quick reference
+========================================
+
+A grammar is a sequence of terminal (set) definitions and rules.
+
+Terminal sets
+-------------
+  name = {a, b, c}        a positive set: matches a, b or c
+  name = a, b, c          braces are optional
+  name : a, b, c          ':' works the same as '='
+  name = sigma - {a, b}   a negative set: matches any character except a, b
+
+Rules
+-----
+  A -> <B>, x, [act] | epsilon
+  A : <B>, x, [act] | epsilon      ':' works the same as '->'
+
+  <B>        reference to nonterminal B   (names must be 2+ characters)
+  x          a single literal character (an atom)
+  "abc"      a string literal (expands to atoms a, b, c)
+  [[a-z]]    a regex-style range (expands to a positive set)
+  [[^abc]]   a negated range: any character except those listed; a leading
+             '^' negates, an escaped '\^' or non-leading '^' is a literal
+  [act]      a semantic action named 'act'
+  other      any character that the alternatives beside it do not spell out
+             (one set for the whole grammar, unless you define it yourself)
+  |          separates alternatives
+  ,          separates the symbols of one alternative
+  epsilon    (or '@') the empty production
+
+Escapes (atoms, set members, strings, ranges)
+---------------------------------------------
+  \n \t \r \f \v \0 \a \b    the usual control characters
+  \xNN                       code point NN (exactly two hex digits)
+  \u{H..H}                   code point (1-6 hex digits, up to U+10FFFF)
+  \c                         any other escaped character is that literal
+  Non-ASCII characters may also be typed directly (files are read as UTF-8).
+
+Repetition and grouping
+-----------------------
+  X+         one or more X:   S -> a+   =   S -> a, <a_anon>
+                                            a_anon -> a, <a_anon> | @
+  X*         zero or more X:  S -> a*   =   S -> <a_anon>  (same helper)
+  (X Y)      groups a sequence; items separated by commas or whitespace
+  (X Y)*     a grouping may itself be quantified
+
+  X may be an atom, "string", [[range]], named terminal, <nonterminal>,
+  or (grouping). A '*' or '+' is a quantifier only right after such a
+  symbol; standing alone (e.g. 'S -> a, *, b') it is still a plain atom.
+  Inside a grouping, escape , ( ) < > [ ] | " * + @ to use them as
+  literal characters (\(, \*, ...).
+
+Notes
+-----
+  * '#' starts a comment to end of line.
+  * A bare 'name : a, b, c' (only atoms) is read as a set, not a rule;
+    give a rule a <nonterminal>, "string", [[range]] or '|' to disambiguate,
+    or just use '->'.
+
+Example
+-------
+  digit  = {0,1,2,3,4,5,6,7,8,9}
+  number -> digit, <number_tail>
+  number_tail -> digit, <number_tail> | epsilon

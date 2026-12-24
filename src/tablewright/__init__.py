@@ -9,3 +9,9 @@ attribution, the input dialects and the full option reference.
 :author: Alexios Angel <47127132+alexios-angel@users.noreply.github.com>
 :license: MIT
 """
+
+from .errors import GrammarError
+
+__all__ = [
+    "GrammarError",
+]

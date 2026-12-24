@@ -1,0 +1,67 @@
+// The native .gram dialect, EDS. gramparse.py turns its parse tree into a Grammar, and
+// syntax.txt describes the dialect for authors.
+//
+// It needs an Earley parser: '*', '+', ':' and '#' each mean different things in different places.
+
+start: (rule_statement | set_definition | comment)*
+
+comment: /#.*/
+
+rule_statement: SINGLE_NAME PRODUCES rule_list
+rule_list: rule ("|" rule)*
+rule: rule_empty
+    | (SINGLE_NAME ":")? rule_content
+rule_empty:
+rule_content: _rule_item ("," _rule_item)* ","?
+_rule_item: epsilon | atom | string | range | terminal | non_terminal | semantic_action | group
+          | quantified
+
+// '+' (one or more) and '*' (zero or more) may directly follow any symbol that matches input. One
+// that does not, as in S -> a, *, b, is an ordinary atom.
+quantified: _quantifiable QUANT
+_quantifiable: atom | string | range | terminal | non_terminal | group
+
+// The items of a grouping, (<expr>, x)*, may also be separated by whitespace alone. So the
+// characters with a meaning of their own have to be escaped here, \( or \*, to stand for
+// themselves; outside a grouping S -> (, a, ) is still the three atoms '(' 'a' ')'.
+group: "(" group_content ")"
+group_content: _group_item (","? _group_item)* ","?
+_group_item: epsilon | group_atom | string | range | terminal | non_terminal | semantic_action | group
+           | group_quantified
+group_quantified: _group_quantifiable QUANT -> quantified
+_group_quantifiable: group_atom | string | range | terminal | non_terminal | group
+// The low priority makes a word a NAME, and not one atom per letter.
+group_atom.-1: GROUP_ATOM -> atom
+
+epsilon: EPSILON_AT | EPSILON
+terminal: NAME | "*" NAME | NAME EPSILON_AT ATOM
+string: "\"" TEXT "\""
+atom: ATOM
+range: RANGE
+non_terminal: "<" NAME ">"
+semantic_action: "[" NAME "]"
+
+// The higher priority makes name : a, b, c a set. A rule spelled with ':' is recognized by
+// anything that no set contains: <x>, a string, a range, an action or '|'.
+set_definition.2: NAME ASSIGN minus_sigma? set_body
+set_body: "{" set_contents "}"
+        | set_contents
+minus_sigma: "sigma" "-"
+set_contents: ATOM ("," ATOM)* ","?
+
+PRODUCES: "->" | ":"
+ASSIGN: "=" | ":"
+SINGLE_NAME: /[a-zA-Z_][a-zA-Z_0-9]*/
+NAME: /[a-zA-Z][a-zA-Z_0-9]+/
+EPSILON_AT: /(?<!\\)@/
+EPSILON: "epsilon"
+QUANT: "+" | "*"
+TEXT: /((\\.)|[^"])+/
+// One token, so that it cannot be mistaken for an action or for '[' and ']' atoms.
+RANGE: /\[\[((\\.)|[^\]])+\]\]/
+// One character, possibly escaped. An incomplete hex escape is read as a plain one: \x is an x.
+ATOM: /\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]{1,6}\}|\\?[^\s]/
+GROUP_ATOM: /\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]{1,6}\}|\\.|[^\s,()<>\[\]|"*+@]/
+
+WHITESPACE: /\s+/
+%ignore WHITESPACE
