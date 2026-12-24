@@ -1,7 +1,10 @@
 #!/usr/bin/env -S uv run pytest
-"""The generated C++: its layout, and the names in it."""
+"""The generated C++: its layout, the names in it, and what a compiler makes of it."""
 
+import shutil
+import subprocess
 from pathlib import Path
+from string import printable
 
 import pytest
 
@@ -10,6 +13,7 @@ from tablewright.chartools import decompose_into_runs
 from tablewright.generators.cpp_ctll import char_literal
 from tablewright.gramparse import parse_gram
 from tablewright.pipeline import compile_grammar
+from tests.ctll import Machine
 
 HERE = Path(__file__).parent
 
@@ -103,3 +107,71 @@ def test_range_lookaheads():
 )
 def test_runs_of_consecutive_characters(chars, runs, rest):
     assert decompose_into_runs(chars) == (runs, rest)
+
+
+CTLL = """
+#include <type_traits>
+namespace ctll {
+template <auto> struct term {};
+template <typename...> struct push {};
+struct epsilon {};
+struct action {};
+struct anything {};
+template <auto Low, decltype(Low) High> struct range {
+    template <auto V, typename = std::enable_if_t<(Low <= V && V <= High)>> range(term<V>);
+};
+template <auto... Set> struct set {
+    template <auto V, typename = std::enable_if_t<((Set == V) || ...)>> set(term<V>);
+};
+template <auto... Set> struct neg_set {
+    template <auto V, typename = std::enable_if_t<((Set != V) && ...)>> neg_set(term<V>);
+};
+}
+"""
+EVERYTHING = r"""
+letter = {a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z}
+namespace = {n}
+start  -> <value>*, [end]
+value  -> <word> | <text> | <list> | é, € | "->" | <class>, namespace
+word   -> letter+, [push]
+text   -> \", <inside>, \"
+inside -> \\, [[nt\\"]], <inside> | \{, <list>, <inside> | other, <inside> | epsilon
+list   -> \(, (<value>, \,)*, \)
+class  -> [[!#$]] | [[^!-~\x00-\x20éx]]
+"""
+
+
+@pytest.mark.parametrize("compiler", ["clang++", "g++"])
+@pytest.mark.parametrize("standard", ["c++17", "c++20"])
+@pytest.mark.parametrize("optimization", [0, 3])
+def test_a_compiler_selects_the_expected_rules(compiler, standard, optimization, tmp_path):
+    """The header compiles without warnings, and ``Machine`` reads it as a compiler does."""
+    if not shutil.which(compiler):
+        pytest.skip(f"{compiler} is not installed")
+    header = generate(
+        EVERYTHING, Options(optimization=optimization, range_lookaheads=optimization == 3)
+    )
+    machine = Machine(header)
+    checks = []
+    for state in sorted(machine.states):
+        for char in [*printable, "é", "€", "ü"]:
+            pushed = machine.select(state, char)
+            expected = f"ctll::push<{', '.join(pushed)}>" if pushed else "ctll::epsilon"
+            checks.append(
+                f"static_assert(std::is_same_v<decltype(rule({state}{{}}, "
+                f"ctll::term<{char_literal(char)}>{{}})), "
+                f"{'reject' if pushed is None else expected}>);"
+            )
+
+    (tmp_path / "ctll").mkdir()
+    (tmp_path / "ctll/grammars.hpp").write_text(CTLL)
+    (tmp_path / "g").mkdir()
+    (tmp_path / "g/g.hpp").write_text(header)
+    program = tmp_path / "check.cpp"
+    program.write_text(
+        '#include "g/g.hpp"\nstruct reject {};\n'
+        "struct augmented: g::g { using g::g::rule; static constexpr auto rule(...) -> reject; };\n"
+        "struct check: augmented {\n" + "\n".join(checks) + "\n};\n"
+    )
+    flags = [f"-std={standard}", "-pedantic", "-Wall", "-Wextra", "-Wconversion", "-Werror"]
+    subprocess.run([compiler, *flags, "-fsyntax-only", program], check=True)
