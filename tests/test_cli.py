@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 from importlib.metadata import version
 from pathlib import Path
 
@@ -211,3 +212,12 @@ def test_a_language_and_a_generator_only_have_to_be_listed(monkeypatch, tmp_path
     files = [str(tmp_path / "hello.txt"), f"--output={tmp_path / 'states.txt'}"]
     assert main(["--lang=words", "--generator=states", *files]) == 0
     assert (tmp_path / "states.txt").read_text() == "St"
+
+
+@pytest.mark.parametrize(
+    "command", [["tablewright"], ["desatomat"], ["python", "-m", "tablewright"]]
+)
+def test_the_installed_commands(command):
+    arguments = [GRAMMAR, "--output=/dev/stdout", "-q", "--namespace=demo"]
+    finished = subprocess.run([*command, *arguments], capture_output=True, text=True, check=True)
+    assert (finished.stdout, finished.stderr) == (HEADER, "")

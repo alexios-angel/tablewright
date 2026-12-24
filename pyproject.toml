@@ -39,27 +39,16 @@ dev = [
 requires = ["uv_build>=0.12.9,<0.13.0"]
 build-backend = "uv_build"
 
-# The package at the root is the one that is installed. Its successor grows in src/.
-[tool.uv.build-backend]
-module-root = ""
-
 [tool.pytest]
 testpaths = ["tests"]
-pythonpath = ["src", "."]
+pythonpath = ["."]
 strict = true
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["tablewright/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PT"]
-
-[tool.ty.environment]
-root = ["./src", "."]
-
-[tool.ty.src]
-include = ["src", "tests"]
 
 [tool.ty.terminal]
 error-on-warning = true
