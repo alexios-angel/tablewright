@@ -1,0 +1,64 @@
+// Tablewright's regular expression dialect.
+//
+// Every character is significant, so there is no %ignore here. Constructs that cannot become a
+// grammar rule (anchors, backreferences, lookarounds, possessive markers) are parsed on purpose:
+// the transformer can then say what is wrong with them, instead of reporting a syntax error.
+//
+// Ambiguities are decided the way Python's re does: a well-formed {n,m} is a quantifier and not
+// literal text, 'a-z' inside a class is a span, and a leading '^' there negates.
+
+?start: alternation
+
+?alternation: sequence
+            | sequence ("|" sequence)+
+
+sequence: _term*
+
+_term: quantified | _factor
+
+quantified.2: _factor (QUANT | COUNT) MODE?
+
+_factor: group
+       | negative_class
+       | positive_class
+       | dot
+       | anchor
+       | backreference
+       | escape
+       | char
+
+group: "(" GROUPMOD? alternation ")"
+dot: "."
+anchor: ANCHOR
+backreference: BACKREF
+escape: HEX2 | HEX4 | HEX8 | ESC
+char: CHAR | BRACE
+
+negative_class.2: "[" "^" members "]"
+positive_class: "[" members "]"
+
+members: _first_bracket _member*
+       | _member+
+_member: span | _single
+span.2: _single "-" _single
+_single: class_escape | member
+class_escape: HEX2 | HEX4 | HEX8 | ESC
+_first_bracket: member_bracket
+member_bracket: FIRST_BRACKET -> member
+member: KCHAR | DASH
+
+DASH: "-"
+FIRST_BRACKET: "]"
+ANCHOR.2: /[\^$]/ | /\\[ABZb]/
+BACKREF.2: /\\[1-9][0-9]*/
+GROUPMOD: /\?(?:[:=!]|<[=!]|P<[A-Za-z_][A-Za-z0-9_]*>|P=[A-Za-z_][A-Za-z0-9_]*|#[^)]*|[a-zA-Z]+(?:-[a-zA-Z]+)?(?=[:)]))/
+QUANT: /[*+?]/
+MODE: /[?+]/
+COUNT.2: /\{[0-9]+(,[0-9]*)?\}/
+HEX2.3: /\\x[0-9a-fA-F]{2}/
+HEX4.3: /\\u[0-9a-fA-F]{4}/
+HEX8.3: /\\U[0-9a-fA-F]{8}/
+ESC: /\\./
+CHAR: /[^\\|()\[*+?.^${]/
+BRACE: "{"
+KCHAR: /[^\]\\\-]/

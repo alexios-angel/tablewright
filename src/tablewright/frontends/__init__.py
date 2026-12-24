@@ -6,6 +6,8 @@ dialect. To add one, list it in :data:`FRONTENDS`: the command line offers whate
 
 from collections.abc import Callable
 
+from .regex import parse_regex
+
 FRONTENDS: dict[str, Callable[[str, str], str]] = {
     "eds": lambda source, filename: source,
 }
@@ -13,6 +15,7 @@ FRONTENDS: dict[str, Callable[[str, str], str]] = {
 __all__ = [
     "FRONTENDS",
     "convert_to_eds",
+    "parse_regex",
 ]
 
 

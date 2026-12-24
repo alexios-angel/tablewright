@@ -1,4 +1,4 @@
-"""Characters: escapes, spans and contiguous runs."""
+"""Characters: escapes, spans, case folding and contiguous runs."""
 
 import re
 import sys
@@ -85,6 +85,15 @@ def char_class(items: Sequence[DecodedChar], where: str) -> frozenset[str]:
             chars.add(low)
             index += 1
     return frozenset(chars)
+
+
+def fold_case(chars: Iterable[str]) -> frozenset[str]:
+    """Return ``chars`` with the upper- and lowercase form of every member.
+
+    A form of several characters, like the ``SS`` of ``ß``, is no single character and left out.
+    """
+    forms = (form for char in chars for form in (char, char.lower(), char.upper()))
+    return frozenset(form for form in forms if len(form) == 1)
 
 
 def decompose_into_runs(

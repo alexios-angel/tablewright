@@ -16,9 +16,10 @@ A grammar passes through these modules in order::
 :license: MIT
 """
 
-from .errors import GrammarError
+from .errors import GrammarError, RegexSyntaxError
 from .frontends import (
     convert_to_eds,
+    parse_regex,
 )
 from .generators import Options
 from .pipeline import generate
@@ -26,6 +27,8 @@ from .pipeline import generate
 __all__ = [
     "GrammarError",
     "Options",
+    "RegexSyntaxError",
     "convert_to_eds",
     "generate",
+    "parse_regex",
 ]
