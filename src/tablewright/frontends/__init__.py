@@ -13,11 +13,13 @@ The command line offers whatever is listed here.
 from collections.abc import Callable
 
 from .ebnf import ebnf_to_eds, w3c_to_eds
+from .lark_lang import lark_to_eds
 from .regex import parse_regex
 
 FRONTENDS: dict[str, Callable[[str, str], str]] = {
     "eds": lambda source, filename: source,
     "ebnf": ebnf_to_eds,
+    "lark": lark_to_eds,
     "w3c": w3c_to_eds,
 }
 
@@ -25,6 +27,7 @@ __all__ = [
     "FRONTENDS",
     "convert_to_eds",
     "ebnf_to_eds",
+    "lark_to_eds",
     "parse_regex",
     "w3c_to_eds",
 ]

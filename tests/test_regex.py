@@ -1,11 +1,15 @@
 #!/usr/bin/env -S uv run pytest
 """The regular expressions of Lark terminals."""
 
+import re
+from itertools import product
+
 import pytest
 
-from tablewright import RegexSyntaxError, parse_regex
+from tablewright import RegexSyntaxError, generate, parse_regex
 from tablewright.frontends.nodes import ANY_CHAR, Alt, Repeat, Seq, UpTo
 from tablewright.symbols import CharSet
+from tests.ctll import Machine
 
 
 def chars(text: str, negated: bool = False) -> CharSet:
@@ -108,3 +112,23 @@ def test_an_error_points_at_the_problem(pattern, position):
 def test_flags_without_a_meaning_are_refused(flags):
     with pytest.raises(RegexSyntaxError, match="flag"):
         parse_regex("a", flags)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "a", "a|bc|", "(ab|ba)+", "a?b?c", "a*b+", "[ab]*c", "[^a]b", ".b.", "a{2}", "a{1,3}b",
+        "a{2,}b?", "(a(b|c)?)*", "(?:a|b){2,3}c", "((a|b)c){0,2}", "[a-b]{0,4}",
+    ],
+)  # fmt: skip
+def test_the_generated_parser_agrees_with_re(pattern):
+    machine = Machine(generate(f"start: /{pattern}/\n", language="lark"))
+    texts = ["".join(text) for length in range(6) for text in product("abc", repeat=length)]
+    accepted = [text for text in texts if machine.run(text) is not None]
+    assert accepted == [text for text in texts if re.fullmatch(pattern, text)]
+
+
+def test_the_largest_repetition_does_not_exhaust_the_stack():
+    machine = Machine(generate("start: /a{0,512}/\n", language="lark"))
+    assert machine.run("a" * 512) == []
+    assert machine.run("a" * 513) is None

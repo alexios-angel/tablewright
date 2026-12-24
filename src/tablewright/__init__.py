@@ -20,6 +20,7 @@ from .errors import GrammarError, RegexSyntaxError
 from .frontends import (
     convert_to_eds,
     ebnf_to_eds,
+    lark_to_eds,
     parse_regex,
     w3c_to_eds,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "convert_to_eds",
     "ebnf_to_eds",
     "generate",
+    "lark_to_eds",
     "parse_regex",
     "w3c_to_eds",
 ]
