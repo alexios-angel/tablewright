@@ -19,7 +19,9 @@ A grammar passes through these modules in order::
 from .errors import GrammarError, RegexSyntaxError
 from .frontends import (
     convert_to_eds,
+    ebnf_to_eds,
     parse_regex,
+    w3c_to_eds,
 )
 from .generators import Options
 from .pipeline import generate
@@ -29,6 +31,8 @@ __all__ = [
     "Options",
     "RegexSyntaxError",
     "convert_to_eds",
+    "ebnf_to_eds",
     "generate",
     "parse_regex",
+    "w3c_to_eds",
 ]

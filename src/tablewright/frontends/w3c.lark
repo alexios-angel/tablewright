@@ -1,0 +1,34 @@
+// The EBNF of the W3C's XML specification: Name ::= expression
+//
+// This one needs an Earley parser. Rules have no terminator, so where one ends and the next
+// begins only shows in the '::=' that follows the next name.
+
+start: rule+
+rule: NAME _ASSIGN alternatives
+
+alternatives: sequence ("|" sequence)*
+sequence: (difference | action)*
+action: SPECIAL
+difference: quantified ("-" quantified)*
+quantified: _primary QUANT?
+_primary: name | raw_string | char_class | hex_reference | group
+name: NAME
+raw_string: STRING
+char_class: CLASS
+hex_reference: HEXREF
+group: "(" alternatives ")"
+
+_ASSIGN: "::="
+QUANT: /[?*+]/
+SPECIAL.2: /\?[A-Za-z_][A-Za-z_0-9]*\?/
+HEXREF: /#x[0-9a-fA-F]{1,6}/
+CLASS: /\[\^?[^\]]+\]/
+STRING: /"[^"]*"|'[^']*'/
+NAME: /[A-Za-z_][A-Za-z_0-9]*/
+
+XML_COMMENT: /\/\*(.|\n)*?\*\//
+EBNF_COMMENT: /\(\*(.|\n)*?\*\)/
+%import common.WS
+%ignore XML_COMMENT
+%ignore EBNF_COMMENT
+%ignore WS

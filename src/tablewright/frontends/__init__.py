@@ -1,21 +1,32 @@
 """Readers for grammars written in other languages.
 
 A frontend is a function from a document and its filename to EDS text, the native ``.gram``
-dialect. To add one, list it in :data:`FRONTENDS`: the command line offers whatever is there.
+dialect. To add one:
+
+1. describe the language in a ``.lark`` file,
+2. write a Lark transformer that reads documents into :class:`.nodes.Definitions`,
+3. hand those to :func:`.lowering.to_eds`, and list the function in :data:`FRONTENDS`.
+
+The command line offers whatever is listed here.
 """
 
 from collections.abc import Callable
 
+from .ebnf import ebnf_to_eds, w3c_to_eds
 from .regex import parse_regex
 
 FRONTENDS: dict[str, Callable[[str, str], str]] = {
     "eds": lambda source, filename: source,
+    "ebnf": ebnf_to_eds,
+    "w3c": w3c_to_eds,
 }
 
 __all__ = [
     "FRONTENDS",
     "convert_to_eds",
+    "ebnf_to_eds",
     "parse_regex",
+    "w3c_to_eds",
 ]
 
 

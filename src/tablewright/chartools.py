@@ -58,6 +58,7 @@ class Escapes:
 
 
 EDS_ESCAPES = Escapes(r"\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]{1,6}\}", NAMED_ESCAPES)
+PYTHON_ESCAPES = Escapes(r"\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8}", NAMED_ESCAPES)
 
 
 def char_span(low: str, high: str, where: str) -> frozenset[str]:
