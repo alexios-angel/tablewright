@@ -9,6 +9,14 @@ from .logutil import logger, trace
 from .symbols import Grammar, NonTerminal, Production, Rules, is_terminal
 from .transforms import inline, unique
 
+# What each level does, for the command line's help. optimize() is the implementation.
+LEVELS = (
+    "no optimization (default)",
+    "merge identical nonterminals",
+    "-O1, and inline nonterminals that are used once",
+    "-O2, and inline nonterminals that have a single production",
+)
+
 
 def optimize(grammar: Grammar, level: int) -> Grammar:
     """Apply the passes of ``level`` and of every level below it.

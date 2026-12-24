@@ -10,12 +10,14 @@ A grammar passes through these modules in order::
 
     frontends -> gramparse -> transforms -> optimize -> analysis -> generators
 
-``pipeline`` runs them. The library's entry point is :func:`generate`.
+``pipeline`` runs them, for the command line in ``cli`` as well as for the library, whose entry
+point is :func:`generate`.
 
 :author: Alexios Angel <47127132+alexios-angel@users.noreply.github.com>
 :license: MIT
 """
 
+from .cli import main, main_cli
 from .errors import GrammarError, RegexSyntaxError
 from .frontends import (
     antlr_to_eds,
@@ -37,6 +39,8 @@ __all__ = [
     "ebnf_to_eds",
     "generate",
     "lark_to_eds",
+    "main",
+    "main_cli",
     "parse_regex",
     "w3c_to_eds",
 ]

@@ -1,6 +1,7 @@
 """Logging: the package logger, the TRACE level and the stages of a run."""
 
 import logging
+import sys
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -17,6 +18,21 @@ logging.addLevelName(TRACE, "TRACE")
 def trace(message: str, *args: object) -> None:
     """Log at the TRACE level."""
     logger.log(TRACE, message, *args)
+
+
+def configure_logging(level: int, log_file: Path | None = None) -> None:
+    """Log to standard output, and with timestamps to ``log_file`` if there is one."""
+    console = logging.StreamHandler(sys.stdout)
+    console.setFormatter(
+        logging.Formatter("%(levelname)s: %(message)s" if level <= logging.DEBUG else "%(message)s")
+    )
+    handlers: list[logging.Handler] = [console]
+    if log_file:
+        file = logging.FileHandler(log_file, mode="w", encoding="utf-8")
+        file.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s"))
+        handlers.append(file)
+    logging.basicConfig(level=level, handlers=handlers, force=True)
+    logging.captureWarnings(True)
 
 
 class StageLog:
